@@ -622,7 +622,7 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
     </section>
     <section id="secSet" data-step="1 2 3 4" class="adv">
       <details>
-        <summary>Ayarlar · sürüm 12.51</summary>
+        <summary>Ayarlar · sürüm 12.52</summary>
         <div class="row">
           <label class="f grow">Servis adresi<input type="text" id="apiBase" spellcheck="false"></label>
           <label class="f" style="width:96px">Eşzamanlı
@@ -3033,93 +3033,188 @@ function poleOf(g){
   }
 
   function renderTablePages(items, title){
-    var PW = 1654, PH = 2339, M = 110, RH = 62, HH = 230, pages = [];
+    // Sütunlar içeriğe göre genişler: sayılar hiçbir zaman "…" ile kesilmez, uzun yazılar hücre içinde alt satıra geçer.
+    var PW = 1654, PH = 2339, M = 110, HH = 230, TW = PW - 2 * M, BOTTOM = PH - 125, pages = [];
     var hasNote = items.some(function(r){ return r.userNote; });
     var showPrice = $('outPrice').checked && items.some(function(r){ return totalOf(r) > 0; });
-    var cols = showPrice ? (hasNote ?
-      [{t: 'Sıra', w: 70}, {t: 'İl', w: 100}, {t: 'İlçe', w: 130}, {t: 'Mahalle', w: 180}, {t: 'Ada', w: 70}, {t: 'Parsel', w: 80}, {t: 'Yüzölçümü', w: 180}, {t: 'Nitelik', w: 180}, {t: '₺/m²', w: 90}, {t: 'Toplam fiyat', w: 170}, {t: 'Not', w: 184}] :
-      [{t: 'Sıra', w: 70}, {t: 'İl', w: 120}, {t: 'İlçe', w: 140}, {t: 'Mahalle', w: 240}, {t: 'Ada', w: 80}, {t: 'Parsel', w: 90}, {t: 'Yüzölçümü', w: 200}, {t: 'Nitelik', w: 190}, {t: '₺/m²', w: 110}, {t: 'Toplam fiyat', w: 190}]) :
-      hasNote ?
-      [{t: 'Sıra No', w: 100}, {t: 'İl', w: 120}, {t: 'İlçe', w: 140}, {t: 'Mahalle', w: 220}, {t: 'Ada', w: 80}, {t: 'Parsel', w: 90}, {t: 'Yüzölçümü', w: 220}, {t: 'Nitelik', w: 226}, {t: 'Not', w: 238}] :
-      [{t: 'Sıra No', w: 110}, {t: 'İl', w: 160}, {t: 'İlçe', w: 190}, {t: 'Mahalle', w: 330}, {t: 'Ada', w: 100}, {t: 'Parsel', w: 110}, {t: 'Yüzölçümü', w: 190}, {t: 'Nitelik', w: 244}];
-    var per = Math.floor((PH - HH - 70 - M) / RH);
+    var cols = [{t: 'Sıra', num: 1}, {t: 'İl'}, {t: 'İlçe'}, {t: 'Mahalle'}, {t: 'Ada', num: 1}, {t: 'Parsel', num: 1}, {t: 'Yüzölçümü', num: 1, key: 'area'}, {t: 'Nitelik', key: 'nit'}];
+    if (showPrice) cols.push({t: '₺/m²', num: 1}, {t: 'Toplam fiyat', num: 1, key: 'price'});
+    if (hasNote) cols.push({t: 'Not', note: 1});
     function areaNum(r){ var v = prop(r.props || {}, ['alan', 'tapuAlani', 'yuzolcumu']); if (v === '' || v == null) return 0; var n = typeof v === 'number' ? v : parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
     var total = items.reduce(function(a, r){ return a + (r.feature ? areaNum(r) : 0); }, 0);
     var manualSum = items.reduce(function(a, r){ return a + (!r.feature && r.manualArea ? r.manualArea : 0); }, 0);
     var noAreaMiss = items.filter(function(r){ return !r.feature && !r.manualArea; }).length;
     var nFound = items.filter(function(r){ return r.feature; }).length, nMiss = items.length - nFound;
     var priceFound = items.reduce(function(a, r){ return a + (r.feature ? totalOf(r) : 0); }, 0), priceAll = items.reduce(function(a, r){ return a + totalOf(r); }, 0);
-    var priceX = cols.slice(0, 9).reduce(function(a, c){ return a + c.w; }, 0) + 8;
     var grp = colorGroups(items), anyCol = items.some(function(r){ return r.feature && r.color; });
-    var rowsAll = items.concat(nMiss ? [{_total: 1}, {_total: 2}] : [{_total: 1}]).concat(anyCol ? [{_ghead: 1}].concat(grp.map(function(g){ return {_grp: g}; })) : []), np = Math.max(1, Math.ceil(rowsAll.length / per));
-    function fit(x, t, w){ t = String(t || ''); if (x.measureText(t).width <= w - 16) return t; while (t.length > 1 && x.measureText(t + '…').width > w - 16) t = t.slice(0, -1); return t + '…'; }
-    for (var pg = 0; pg < np; pg++) {
+
+    // Satır verileri
+    var data = items.map(function(r, idx){
+      var p = r.props || {}, miss = !r.feature;
+      var vals = [String(idx + 1), r.il, r.ilce, r.mah, r.ada, r.parsel, fmtArea(prop(p, ['alan', 'tapuAlani', 'yuzolcumu'])), prop(p, ['nitelik'])];
+      if (showPrice) vals.push(r.priceM2 ? r.priceM2.toLocaleString('tr-TR', {maximumFractionDigits: 2}) : '', totalOf(r) > 0 ? fmtTL(totalOf(r)) : '');
+      if (hasNote) vals.push(r.userNote || '');
+      if (miss) { vals[6] = r.manualArea ? fmtArea(r.manualArea) + ' (elle)' : ''; vals[7] = r.status === 'yok' ? 'BULUNAMADI' : 'SORGULANAMADI'; }
+      return {vals: vals.map(function(v){ return String(v == null ? '' : v); }), miss: miss};
+    });
+    // Tüm satırlarda aynı olan İl / İlçe sütunları tabloda yer kaplamasın, başlığa yazılsın.
+    var drop = {}, common = [];
+    [1, 2].forEach(function(k){
+      var v0 = data.length ? data[0].vals[k] : '';
+      if (v0 && data.every(function(d){ return d.vals[k] === v0; })) { drop[k] = 1; common.push(v0); }
+    });
+    cols = cols.filter(function(c, k){ return !drop[k]; });
+    data.forEach(function(d){ d.vals = d.vals.filter(function(v, k){ return !drop[k]; }); });
+    var idx = function(key){ for (var i = 0; i < cols.length; i++) if (cols[i].key === key) return i; return -1; };
+    var AREA = idx('area'), PRICE = idx('price'), NIT = idx('nit');
+    var sums = [{t: 1, label: (nMiss ? 'Bulunan parsellerin toplamı (' : 'Toplam (') + nFound + ' parsel)', area: fmtArea(total), price: showPrice ? fmtTL(priceFound) : ''}];
+    if (nMiss) sums.push({t: 2, label: 'Genel toplam (' + items.length + ' parsel, bulunamayanlar dahil)', area: fmtArea(total + manualSum) + (noAreaMiss ? '*' : ''), price: showPrice ? fmtTL(priceAll) : ''});
+    var grpRows = anyCol ? grp.map(function(g){ return {label: g.name + ' · ' + g.n + ' parsel', area: fmtArea(g.area), price: showPrice && g.price > 0 ? fmtTL(g.price) : ''}; }) : [];
+
+    var mc = document.createElement('canvas').getContext('2d');
+    function F(w, s){ return w + ' ' + s + 'px system-ui, Arial, sans-serif'; }
+    function tw(t, font){ mc.font = font; return mc.measureText(t).width; }
+    function wrapText(t, w, font){
+      mc.font = font; var out = [];
+      String(t || '').split(/\r?\n/).forEach(function(par){
+        var cur = '';
+        par.split(/\s+/).filter(Boolean).forEach(function(wd){
+          while (mc.measureText(wd).width > w && wd.length > 1) { // tek kelime sığmıyorsa harf harf böl
+            var k = wd.length - 1; while (k > 1 && mc.measureText(wd.slice(0, k)).width > w) k--;
+            if (cur) { out.push(cur); cur = ''; }
+            out.push(wd.slice(0, k)); wd = wd.slice(k);
+          }
+          var t2 = cur ? cur + ' ' + wd : wd;
+          if (mc.measureText(t2).width > w && cur) { out.push(cur); cur = wd; } else cur = t2;
+        });
+        if (cur) out.push(cur);
+      });
+      return out.length ? out : [''];
+    }
+
+    // Yazı boyutu ve sütun genişlikleri: sayı sütunları tam genişlik, kalan alan yazı sütunlarına paylaştırılır.
+    var fs, PAD, widths;
+    for (fs = 24; fs >= 14; fs--) {
+      PAD = Math.round(fs * 0.67);
+      var reg = F(400, fs), bold = F(700, fs), noteF = F(400, Math.round(fs * 0.85));
+      var nat = cols.map(function(c, k){
+        var w = tw(c.t, bold);
+        data.forEach(function(d){ w = Math.max(w, tw(d.vals[k], c.note ? noteF : (d.miss && k === NIT ? F(700, fs - 2) : reg))); });
+        if (k === AREA) sums.concat(grpRows).forEach(function(s){ w = Math.max(w, tw(s.area, bold)); });
+        if (k === PRICE) sums.concat(grpRows).forEach(function(s){ w = Math.max(w, tw(s.price, bold)); });
+        return Math.ceil(w) + 2 * PAD;
+      });
+      // yazı sütunlarının en dar hâli: en uzun tek kelime bölünmeden sığar
+      var minW = cols.map(function(c, k){
+        if (c.num) return nat[k];
+        var f = c.note ? noteF : reg, w = tw(c.t, bold);
+        data.forEach(function(d){ String(d.vals[k]).split(/\s+/).forEach(function(wd){ w = Math.max(w, tw(wd, d.miss && k === NIT ? F(700, fs - 2) : f)); }); });
+        return Math.min(nat[k], Math.ceil(w) + 2 * PAD);
+      });
+      var fixed = 0, flex = [];
+      cols.forEach(function(c, k){ if (c.num) fixed += nat[k]; else flex.push(k); });
+      var minSum = fixed + flex.reduce(function(a, k){ return a + minW[k]; }, 0);
+      if (minSum > TW && fs > 14) continue;
+      widths = minW.slice();
+      // Kalan genişliği, tablonun toplam yüksekliğini en çok azaltan sütuna adım adım ver.
+      var memoL = {};
+      function linesAt(k, w){
+        var key = k + ':' + w; if (memoL[key]) return memoL[key];
+        var f = cols[k].note ? noteF : reg;
+        return (memoL[key] = data.map(function(d){ return d.vals[k] ? wrapText(d.vals[k], w - 2 * PAD, d.miss && k === NIT ? F(700, fs - 2) : f).length : 0; }));
+      }
+      function tableH(ws){
+        var h = 0;
+        for (var i = 0; i < data.length; i++) { var m = 1; flex.forEach(function(k){ m = Math.max(m, linesAt(k, ws[k])[i]); }); h += m; }
+        return h;
+      }
+      var room = Math.max(0, TW - minSum), STEP = 12, curH = tableH(widths);
+      while (room >= STEP) {
+        // her sütun için bir sonraki kırılma noktasına kadar gereken genişliği bul; piksel başına en çok satır kazandıranı seç
+        var jump = null;
+        flex.forEach(function(k){ for (var w = widths[k] + STEP; w <= Math.min(nat[k] + STEP - 1, widths[k] + room); w += STEP) { var ws = widths.slice(); ws[k] = Math.min(w, nat[k]); var h = tableH(ws); if (h < curH) { var gain = (curH - h) / (ws[k] - widths[k]); if (!jump || gain > jump.g) jump = {k: k, w: ws[k], h: h, g: gain}; break; } } });
+        if (!jump) break;
+        room -= jump.w - widths[jump.k]; widths[jump.k] = jump.w; curH = jump.h;
+      }
+      // artan genişliği yazı sütunlarına eşit dağıt
+      if (room > 0 && flex.length) flex.forEach(function(k){ widths[k] += room / flex.length; });
+      break;
+    }
+    var reg = F(400, fs), bold = F(700, fs), noteF = F(400, Math.round(fs * 0.85)), LH = Math.round(fs * 1.25), NLH = Math.round(fs * 1.05), BASE = Math.max(Math.round(fs * 2.6), 44);
+    var xs = [], acc = M; widths.forEach(function(w){ xs.push(acc); acc += w; });
+
+    // Hücreleri sar, satır yüksekliklerini hesapla
+    var headLines = cols.map(function(c, k){ return wrapText(c.t, widths[k] - 2 * PAD, bold); });
+    var headH = Math.max(BASE, Math.max.apply(null, headLines.map(function(l){ return l.length; })) * LH + 2 * PAD);
+    var rowsAll = data.map(function(d){
+      var lines = d.vals.map(function(v, k){ var c = cols[k]; return c.num ? [v] : wrapText(v, widths[k] - 2 * PAD, c.note ? noteF : (d.miss && k === NIT ? F(700, fs - 2) : reg)); });
+      var h = Math.max.apply(null, lines.map(function(l, k){ return l.length * (cols[k].note ? NLH : LH); }));
+      return {kind: 'row', d: d, lines: lines, h: Math.max(BASE, h + 2 * PAD)};
+    });
+    var labelW = xs[AREA] - xs[1] - 2 * PAD;
+    sums.forEach(function(s){ var l = wrapText(s.label, labelW, bold); rowsAll.push({kind: 'sum', s: s, lines: l, h: Math.max(BASE, l.length * LH + 2 * PAD)}); });
+    if (anyCol) {
+      rowsAll.push({kind: 'ghead', h: BASE});
+      grpRows.forEach(function(g){ var l = wrapText(g.label, xs[AREA] - M - 62 - PAD, bold); rowsAll.push({kind: 'grp', g: g, color: grp[grpRows.indexOf(g)].color, lines: l, h: Math.max(BASE, l.length * LH + 2 * PAD)}); });
+    }
+
+    // Sayfalara böl
+    var chunks = [[]], yy = HH + headH;
+    rowsAll.forEach(function(r){
+      if (yy + r.h > BOTTOM && chunks[chunks.length - 1].length) { chunks.push([]); yy = HH + headH; }
+      chunks[chunks.length - 1].push(r); yy += r.h;
+    });
+    var np = chunks.length;
+    function drawLines(x, lines, cx, y, h, lh){
+      var y0 = y + h / 2 - (lines.length - 1) * lh / 2;
+      lines.forEach(function(t, i){ x.fillText(t, cx + PAD, y0 + i * lh); });
+    }
+    chunks.forEach(function(chunk, pg){
       var c = document.createElement('canvas'); c.width = PW; c.height = PH; var x = c.getContext('2d');
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, PW, PH);
       x.fillStyle = BRAND; x.fillRect(0, 0, PW, 150);
       drawBrand(x, PW - 60, 150, 1);
       x.fillStyle = '#ffffff'; x.textBaseline = 'middle'; x.textAlign = 'left';
       x.font = '700 48px system-ui, Arial, sans-serif'; x.fillText(title || 'Parsel Haritası', M, 62);
-      x.font = '400 26px system-ui, Arial, sans-serif'; x.fillText('Parsel listesi · ' + nFound + ' parsel' + (nMiss ? ' · ' + nMiss + ' bulunamadı' : '') + ' · ' + new Date().toLocaleDateString('tr-TR'), M, 112);
-      var y = HH, cx = M;
-      x.fillStyle = '#dfe8ea'; x.fillRect(M, y, PW - 2 * M, RH);
-      x.fillStyle = '#15262d'; x.font = '700 24px system-ui, Arial, sans-serif';
-      cols.forEach(function(col, k){ x.fillText(col.t, cx + 8, y + RH / 2); cx += col.w; });
-      x.font = '400 24px system-ui, Arial, sans-serif';
-      rowsAll.slice(pg * per, (pg + 1) * per).forEach(function(r, i){
-        y += RH; cx = M;
-        if (r._ghead) {
-          x.fillStyle = BRAND; x.fillRect(M, y, PW - 2 * M, RH);
-          x.fillStyle = '#ffffff'; x.font = '700 24px system-ui, Arial, sans-serif';
-          x.fillText('Renklere göre toplam yüzölçümü' + (showPrice ? ' ve fiyat' : ''), M + 8, y + RH / 2);
-          x.font = '400 24px system-ui, Arial, sans-serif';
-          return;
+      x.font = '400 26px system-ui, Arial, sans-serif'; x.fillText('Parsel listesi · ' + (common.length ? common.slice().reverse().join(' / ') + ' · ' : '') + nFound + ' parsel' + (nMiss ? ' · ' + nMiss + ' bulunamadı' : '') + ' · ' + new Date().toLocaleDateString('tr-TR'), M, 112);
+      var y = HH;
+      x.fillStyle = '#dfe8ea'; x.fillRect(M, y, TW, headH);
+      x.fillStyle = '#15262d'; x.font = bold;
+      cols.forEach(function(col, k){ drawLines(x, headLines[k], xs[k], y, headH, LH); });
+      y += headH;
+      chunk.forEach(function(r, i){
+        var h = r.h;
+        if (r.kind === 'ghead') {
+          x.fillStyle = BRAND; x.fillRect(M, y, TW, h);
+          x.fillStyle = '#ffffff'; x.font = bold;
+          x.fillText('Renklere göre toplam yüzölçümü' + (showPrice ? ' ve fiyat' : ''), M + PAD, y + h / 2);
+        } else if (r.kind === 'grp') {
+          var sq = Math.round(fs * 1.4);
+          x.fillStyle = '#ffffff'; x.fillRect(M, y, TW, h);
+          x.fillStyle = r.color; x.fillRect(M + 12, y + (h - sq) / 2, sq, sq);
+          x.strokeStyle = '#15262d'; x.lineWidth = 2; x.strokeRect(M + 12, y + (h - sq) / 2, sq, sq);
+          x.fillStyle = '#15262d'; x.font = bold;
+          drawLines(x, r.lines, M + 62 - PAD, y, h, LH);
+          x.fillText(r.g.area, xs[AREA] + PAD, y + h / 2);
+          if (r.g.price) x.fillText(r.g.price, xs[PRICE] + PAD, y + h / 2);
+          x.strokeStyle = '#dfe8ea'; x.lineWidth = 1; x.beginPath(); x.moveTo(M, y + h); x.lineTo(PW - M, y + h); x.stroke();
+        } else if (r.kind === 'sum') {
+          x.fillStyle = '#dfe8ea'; x.fillRect(M, y, TW, h);
+          x.fillStyle = '#15262d'; x.font = bold;
+          drawLines(x, r.lines, xs[1], y, h, LH);
+          x.fillText(r.s.area, xs[AREA] + PAD, y + h / 2);
+          if (r.s.price) x.fillText(r.s.price, xs[PRICE] + PAD, y + h / 2);
+        } else {
+          var d = r.d;
+          if (d.miss) { x.fillStyle = '#fdecea'; x.fillRect(M, y, TW, h); }
+          else if (i % 2) { x.fillStyle = '#f3f6f7'; x.fillRect(M, y, TW, h); }
+          cols.forEach(function(col, k){
+            x.fillStyle = (d.miss && k === NIT) ? '#b3261e' : '#15262d';
+            x.font = col.note ? noteF : (d.miss && k === NIT ? F(700, fs - 2) : reg);
+            drawLines(x, r.lines[k], xs[k], y, h, col.note ? NLH : LH);
+          });
         }
-        if (r._grp) {
-          var g = r._grp;
-          x.fillStyle = '#ffffff'; x.fillRect(M, y, PW - 2 * M, RH);
-          x.fillStyle = g.color; x.fillRect(M + 12, y + 14, 34, 34);
-          x.strokeStyle = '#15262d'; x.lineWidth = 2; x.strokeRect(M + 12, y + 14, 34, 34);
-          x.fillStyle = '#15262d'; x.font = '700 24px system-ui, Arial, sans-serif';
-          x.fillText(g.name + ' · ' + g.n + ' parsel', M + 62, y + RH / 2);
-          x.fillText(fmtArea(g.area), M + cols[0].w + cols[1].w + cols[2].w + cols[3].w + cols[4].w + cols[5].w + 8, y + RH / 2);
-          if (showPrice && g.price > 0) x.fillText(fit(x, fmtTL(g.price), cols[9].w), M + priceX, y + RH / 2);
-          x.strokeStyle = '#dfe8ea'; x.lineWidth = 1; x.beginPath(); x.moveTo(M, y + RH); x.lineTo(PW - M, y + RH); x.stroke();
-          x.font = '400 24px system-ui, Arial, sans-serif';
-          return;
-        }
-        if (r._total) {
-          x.fillStyle = '#dfe8ea'; x.fillRect(M, y, PW - 2 * M, RH);
-          x.fillStyle = '#15262d'; x.font = '700 24px system-ui, Arial, sans-serif';
-          x.fillText(r._total === 2 ? 'Genel toplam (' + items.length + ' parsel, bulunamayanlar dahil)' : (nMiss ? 'Bulunan parsellerin toplamı (' : 'Toplam (') + nFound + ' parsel)', M + cols[0].w + 8, y + RH / 2);
-          x.fillText(fmtArea(r._total === 2 ? total + manualSum : total) + (r._total === 2 && noAreaMiss ? '*' : ''), M + cols[0].w + cols[1].w + cols[2].w + cols[3].w + cols[4].w + cols[5].w + 8, y + RH / 2);
-          if (showPrice) x.fillText(fit(x, fmtTL(r._total === 2 ? priceAll : priceFound), cols[9].w), M + priceX, y + RH / 2);
-          x.font = '400 24px system-ui, Arial, sans-serif';
-          return;
-        }
-        if (i % 2) { x.fillStyle = '#f3f6f7'; x.fillRect(M, y, PW - 2 * M, RH); }
-        var p = r.props || {};
-        var vals = [pg * per + i + 1, r.il, r.ilce, r.mah, r.ada, r.parsel, fmtArea(prop(p, ['alan', 'tapuAlani', 'yuzolcumu'])), prop(p, ['nitelik'])];
-        if (showPrice) vals.push(r.priceM2 ? r.priceM2.toLocaleString('tr-TR', {maximumFractionDigits: 2}) : '', totalOf(r) > 0 ? fmtTL(totalOf(r)) : '');
-        vals.push(r.userNote || '');
-        var miss = !r.feature;
-        if (miss) { vals[6] = r.manualArea ? fmtArea(r.manualArea) + ' (elle)' : ''; vals[7] = r.status === 'yok' ? 'BULUNAMADI' : 'SORGULANAMADI'; x.fillStyle = '#fdecea'; x.fillRect(M, y, PW - 2 * M, RH); }
-        cols.forEach(function(col, k){
-          x.fillStyle = (miss && k === 7) ? '#b3261e' : '#15262d';
-          if (hasNote && k === cols.length - 1) {
-            x.font = '400 20px system-ui, Arial, sans-serif';
-            var words = String(vals[k] || '').split(/\s+/).filter(Boolean), l1 = '', l2 = '', wi = 0;
-            for (; wi < words.length; wi++) { var tt = l1 ? l1 + ' ' + words[wi] : words[wi]; if (x.measureText(tt).width > col.w - 16 && l1) break; l1 = tt; }
-            l2 = words.slice(wi).join(' ');
-            if (l2) { x.fillText(fit(x, l1, col.w), cx + 8, y + RH / 2 - 12); x.fillText(fit(x, l2, col.w), cx + 8, y + RH / 2 + 12); }
-            else x.fillText(fit(x, l1, col.w), cx + 8, y + RH / 2);
-            x.font = '400 24px system-ui, Arial, sans-serif';
-            cx += col.w; return;
-          }
-          x.font = (miss && k === 7 ? '700 22px' : '400 24px') + ' system-ui, Arial, sans-serif';
-          x.fillText(fit(x, vals[k], col.w), cx + 8, y + RH / 2); cx += col.w;
-        });
-        x.font = '400 24px system-ui, Arial, sans-serif';
+        y += h;
       });
       x.fillStyle = '#586a72'; x.font = '400 22px system-ui, Arial, sans-serif'; x.textAlign = 'center';
       if (nMiss && pg === np - 1 && (noAreaMiss || manualSum)) { x.textAlign = 'left'; x.fillText(noAreaMiss ? '* Yüzölçümü girilmeyen ' + noAreaMiss + ' bulunamayan parsel toplama dahil değildir.' : 'Bulunamayan parsellerin yüzölçümü elle girilmiştir.', M, PH - 90); x.textAlign = 'center'; }
@@ -3132,7 +3227,7 @@ function poleOf(g){
       }
       x.fillText((brand.firm ? brand.firm + '  ·  ' : '') + 'Sınırlar TKGM Parsel Sorgu verisidir, bilgi amaçlıdır; kesin sınır yerine geçmez.  ·  Sayfa ' + (pg + 2), PW / 2, PH - 50);
       pages.push(c);
-    }
+    });
     return pages;
   }
   function loadJsPdf(){

@@ -511,7 +511,7 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
         <button type="button" id="btnDl" disabled>İndir</button>
       </div>
       <div id="sharePanel" hidden style="padding:12px;border:1px solid var(--line);background:var(--panel-2);border-radius:10px">
-        <div id="shareStatus" role="status" aria-live="polite" style="font-size:13px">Sürüm 12.30 · Android uyumlu müşteri haritası. Önce haritada bir parsel bulun, ardından Link oluştur düğmesine basın.</div>
+        <div id="shareStatus" role="status" aria-live="polite" style="font-size:13px">Sürüm 12.31 · Her zaman kısa müşteri bağlantısı. Önce haritada bir parsel bulun, ardından Link oluştur düğmesine basın.</div>
         <div id="shareReady" hidden style="margin-top:9px">
           <label class="f" for="shareLinkText">Müşteriye gönderilecek bağlantı</label>
           <input type="text" id="shareLinkText" readonly spellcheck="false" autocomplete="off" style="width:100%;margin-top:4px">
@@ -2198,32 +2198,8 @@ function poleOf(g){
     var tpl = $('viewerTpl').textContent.replace(/<\\\/script>/g, '<' + '/script>');
     return tpl.replace('/*DATA*/null', function(){ return json; }).replace('/*BOOT*/', 'main();');
   }
-  // The public viewer and its API must use one origin for iPhone Safari.
-  // Standalone public viewer. Data travels inside the link's fragment,
-  // eliminating Android cross-origin share-data requests entirely.
-  // The customer gets a server-rendered HTML page with the parcel data inside.
-  // There is no second cross-origin fetch on Android or in the WhatsApp browser.
-  // 12.27: Prefer self-contained data links. These do not contact a parcel
-  // share server when a customer opens them on an Android phone.
+  // New shares use only an ID; the viewer also supports legacy data links.
   var VIEW_URL = 'https://enginbaysal-oss.github.io/toplu-parsel-sorgu/goruntule.html?v=20261118h';
-  async function portableLink(data) {
-    var mobile = JSON.parse(JSON.stringify(data));
-    if (mobile.brand) mobile.brand.logo = '';
-    var bytes = new TextEncoder().encode(JSON.stringify(mobile)), kind = 'p';
-    if (window.CompressionStream) {
-      try {
-        var compressed = new Uint8Array(await new Response(
-          new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
-        ).arrayBuffer());
-        if (compressed.length < bytes.length) { bytes = compressed; kind = 'q'; }
-      } catch (e) { /* Fall back to unsqueezed data. */ }
-    }
-    var binary = '';
-    for (var i = 0; i < bytes.length; i += 8192)
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-    var token = btoa(binary).replace(/=+$/, '').replace(/\+/g, '.a').replace(/\//g, '.b');
-    return VIEW_URL + '#g=' + kind + token;
-  }
   async function packedShareData(data) {
     var json = JSON.stringify(data);
     if (!window.CompressionStream) return data;
@@ -2304,7 +2280,7 @@ function poleOf(g){
       $('sharePreview').href = url;
       $('shareWhatsapp').href = 'https://wa.me/?text=' + encodeURIComponent('Parsel haritası: ' + url);
       $('shareReady').hidden = false;
-      shareMessage('Bağlantı hazır. Aşağıdan WhatsApp ile gönderin, önizleyin veya kopyalayın.');
+      shareMessage('Kısa bağlantı hazır ('+ url.length +' karakter). Aşağıdan WhatsApp ile gönderin, önizleyin veya kopyalayın.');
     } catch(e) {
       shareMessage('Link oluşturulamadı: ' + (e && e.message ? e.message : String(e)) + '. Başarısız bağlantı paylaşılmadı.', true);
     } finally {

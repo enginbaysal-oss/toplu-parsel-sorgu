@@ -2246,15 +2246,13 @@ function poleOf(g){
   async function shortLink() {
     var data = viewerData(5);
     if (!data.items.length) throw new Error('Paylaşılacak görünür parsel yok. Önce en az bir parseli haritada gösterin.');
-    // Fast path: no API request, no CORS and no server-read dependency on Android.
-    var inline = await portableLink(data);
-    if (inline.length <= 3000) return inline;
-    // Larger maps need short public links. Server validates that the rendered
-    // map is ready, not just that the record has been stored.
+    // Always store customer shares server-side, including single parcels.
+    // Never embed parcel coordinates in newly generated customer URLs.
+    // Existing self-contained links remain readable by the public viewer.
     var packed = await packedShareData(data);
     var content = JSON.stringify(packed);
     if (content.length > 1200000) throw new Error('Bu parsel listesinin sıkıştırılmış verisi 1,2 MB sınırını aşıyor.');
-    // Bulk shares are stored independently of Vercel, in a private Supabase
+    // All customer shares are stored independently of Vercel, in a private Supabase
     // table. Customers receive a single public-by-link HTML map page.
     var endpoint = 'https://tffvwxskvjuxoekwgdef.supabase.co/functions/v1/parsel-public-share';
     var controller = new AbortController();

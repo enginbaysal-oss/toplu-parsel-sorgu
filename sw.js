@@ -1,5 +1,5 @@
 // New version: do not keep serving an old application after a successful update.
-const V = 'parsel-v3-1227';
+const V = 'parsel-v3-1231';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(V).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

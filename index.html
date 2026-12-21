@@ -371,7 +371,7 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
       <textarea data-step="1" id="list" rows="3" spellcheck="false" placeholder="İl&#9;İlçe&#9;Mahalle&#9;Ada&#9;Parsel&#10;Manisa&#9;Salihli&#9;Adnan Menderes&#9;101&#9;12"></textarea>
       <div data-step="1" class="row">
         <label class="f grow">Dosyadan yükle
-          <select id="upType"><option value="backup">Yedek (geojson/json)</option><option value="photo">Fotoğraf</option><option value="excel">Excel / CSV</option></select>
+          <select id="upType"><option value="backup">Yedek / TKGM (geojson/json/kml)</option><option value="photo">Fotoğraf</option><option value="excel">Excel / CSV</option></select>
         </label>
         <button type="button" id="btnUpload">Dosya seç</button>
         <button class="ghost" id="btnSample" type="button">Örnek biçim</button>
@@ -379,7 +379,7 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
       <button id="btnExcel" type="button" hidden></button><button id="btnPhoto" type="button" hidden></button><button id="btnImport" type="button" hidden></button>
       <input type="file" id="filePhoto" accept="image/*" hidden>
       <input type="file" id="fileExcel" accept=".xlsx,.xls,.csv,.ods,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-      <input type="file" id="fileImport" hidden>
+      <input type="file" id="fileImport" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml,text/xml" hidden>
       <p class="hint" data-step="1">Sütun sırası <code>İl, İlçe, Mahalle, Ada, Parsel</code>; ayırıcı sekme, ; veya , olabilir. <code>Mahalle 101/12</code> yazımı da kabul edilir.</p>
       <div data-step="1" class="row">
         <button class="primary grow" id="btnRun" type="button">Sorgula ve haritada göster</button>
@@ -640,7 +640,7 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
           <div id="admMsg" class="hint" style="margin-top:6px"></div>
         </details>
         <pre id="testOut" class="hint" style="white-space:pre-wrap;word-break:break-all;margin:6px 0 0" hidden></pre>
-        <p class="hint" style="margin-top:8px">Veriler TKGM Parsel Sorgu servisinden gelir. Sınırlar bilgi amaçlıdır, kesin sınır yerine geçmez. Tarayıcı servise erişimi engellerse kendi aracı sunucunuzun adresini buraya yazabilir veya hazır bir GeoJSON dosyasını açabilirsiniz.</p>
+        <p class="hint" style="margin-top:8px">Sınırlar bilgi amaçlıdır, kesin sınır yerine geçmez. TKGM Parsel Sorgu'ya kendi e-Devlet girişinizle girip parseli KML (ya da GeoJSON) olarak dışa aktarın; sonra yukarıdaki <b>Dosyadan yükle → Yedek / TKGM (geojson/json/kml)</b> ile buraya yükleyin. Daha önce kaydettiğiniz parseller için Arşiv bölümünü kullanabilirsiniz.</p>
       </details>
     </section>
     <div class="stepnav" id="stepNav"><button type="button" id="stepBack">← Geri</button><button type="button" id="stepNext" class="primary">Devam →</button></div>
@@ -651,6 +651,13 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
     <div id="map" aria-label="Parsel haritası"></div>
     <div class="navbox">
       <div class="navtop"><button id="btnFitMap" type="button">Parsellere git</button><button id="btnFull" type="button">Tam ekran</button><button id="btnLayers" type="button">Katmanlar</button><button class="primary" id="btnLoc" type="button">Konumumu göster</button></div>
+      <div class="sitesearch" style="margin-top:6px;background:#fff;border:1px solid #d6d9e0;border-radius:8px;padding:6px;max-width:330px;box-shadow:0 1px 5px rgba(0,0,0,.18)">
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="text" id="siteSearch" placeholder="Site adı ara (örn. Yeşil Vadi Sitesi)" autocomplete="off" spellcheck="false" aria-label="Site adı ara" style="flex:1;min-width:0;padding:6px 8px;font:inherit;border:1px solid #cfd3db;border-radius:6px">
+          <button type="button" id="btnSiteSearch" class="primary">Bul</button>
+        </div>
+        <div id="siteResults" class="site-results" style="margin-top:6px;max-height:210px;overflow:auto;font-size:13px" hidden></div>
+      </div>
       <div class="layerpanel" id="layerPanel" hidden>
         <div class="lp-h"><b>Harita katmanları</b><button type="button" id="lpClose" class="ghost">Kapat</button></div>
         <div id="lpList"></div>
@@ -2341,13 +2348,57 @@ function poleOf(g){
   $('btnImport').addEventListener('click', function(){ $('fileImport').click(); });
   function readGeoFile(file){
     var fr = new FileReader();
-    fr.onload = function(){ applyGeoText(String(fr.result), 'yedekten yüklendi (önceki sonuçların yerine).'); };
+    fr.onload = function(){ applyGeoText(String(fr.result), 'dosyadan yüklendi (önceki sonuçların yerine).'); };
     fr.readAsText(file);
+  }
+  /* ---------- KML -> GeoJSON (TKGM / Google Earth dışa aktarımı için) ---------- */
+  function kmlToGeoJSON(text){
+    var doc;
+    try { doc = new DOMParser().parseFromString(text, 'application/xml'); }
+    catch (e) { throw new Error('KML okunamadı.'); }
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('KML biçimi bozuk.');
+    function coordsOf(node){
+      var t = (node.textContent || '').trim();
+      if (!t) return [];
+      return t.split(/\s+/).map(function(tok){ var a = tok.split(','); return [parseFloat(a[0]), parseFloat(a[1])]; })
+        .filter(function(c){ return isFinite(c[0]) && isFinite(c[1]); });
+    }
+    function ringsOf(poly){
+      var rings = [], outer = poly.getElementsByTagName('outerBoundaryIs')[0];
+      if (outer){ var oc = outer.getElementsByTagName('coordinates')[0]; if (oc){ var r = coordsOf(oc); if (r.length > 2) rings.push(r); } }
+      var inners = poly.getElementsByTagName('innerBoundaryIs');
+      for (var i = 0; i < inners.length; i++){ var ic = inners[i].getElementsByTagName('coordinates')[0]; if (ic){ var ir = coordsOf(ic); if (ir.length > 2) rings.push(ir); } }
+      return rings;
+    }
+    var pms = doc.getElementsByTagName('Placemark'), feats = [];
+    for (var p = 0; p < pms.length; p++){
+      var pm = pms[p], polys = pm.getElementsByTagName('Polygon');
+      if (!polys.length) continue;
+      var multi = [];
+      for (var q = 0; q < polys.length; q++){ var rings = ringsOf(polys[q]); if (rings.length) multi.push(rings); }
+      if (!multi.length) continue;
+      var geom = multi.length === 1 ? {type: 'Polygon', coordinates: multi[0]} : {type: 'MultiPolygon', coordinates: multi};
+      var nameEl = pm.getElementsByTagName('name')[0], descEl = pm.getElementsByTagName('description')[0];
+      var nm = nameEl ? (nameEl.textContent || '').trim() : '', desc = descEl ? (descEl.textContent || '').trim() : '';
+      var props = {name: nm, aciklama: desc};
+      var m = /(\d+)\s*[\/\-]\s*(\d+)/.exec(nm) || /(\d+)\s*ada\D+(\d+)\s*parsel/i.exec(nm + ' ' + desc);
+      if (m){ props.ada = m[1]; props.parsel = m[2]; }
+      var datas = pm.getElementsByTagName('Data');
+      for (var d = 0; d < datas.length; d++){
+        var key = datas[d].getAttribute('name'); if (!key) continue;
+        var ve = datas[d].getElementsByTagName('value')[0], val = ve ? (ve.textContent || '').trim() : '';
+        if (val) props[key] = val;
+      }
+      feats.push({type: 'Feature', geometry: geom, properties: props});
+    }
+    if (!feats.length) throw new Error('KML içinde parsel sınırı (çokgen) bulunamadı.');
+    return {type: 'FeatureCollection', features: feats};
   }
   function applyGeoText(text, doneMsg){
     {
       try {
-        var j = JSON.parse(String(text).replace(/^\uFEFF/, '').trim());
+        var raw = String(text).replace(/^\uFEFF/, '').trim();
+        var j = (raw.charAt(0) === '<' && /<kml[\s>]/i.test(raw)) ? kmlToGeoJSON(raw) : JSON.parse(raw);
         var feats = j.type === 'FeatureCollection' ? j.features : j.type === 'Feature' ? [j] : [];
         feats = feats.filter(function(f){ return f && f.geometry && /Polygon/.test(f.geometry.type); });
         if (!feats.length) throw new Error('Dosyada çokgen (Polygon) bulunamadı.');
@@ -2553,6 +2604,57 @@ function poleOf(g){
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   arcRender();
   $('fileImport').addEventListener('change', function(e){ var f = e.target.files[0]; if (f) readGeoFile(f); e.target.value = ''; });
+
+  /* ---------- site adından konum arama (Google varsa en doğru, yoksa OSM) ---------- */
+  var siteLayer = L.layerGroup().addTo(map);
+  var SITE_LS = 'parsel-site-konum-v1';
+  function siteCache(){ try { return JSON.parse(localStorage.getItem(SITE_LS) || '{}'); } catch (e){ return {}; } }
+  function siteCacheSet(name, o){ var c = siteCache(); c[String(name).toLowerCase()] = o; try { localStorage.setItem(SITE_LS, JSON.stringify(c)); } catch (e){} }
+  function showSite(o, q){
+    if (!o || !isFinite(o.lat) || !isFinite(o.lon)) return;
+    siteLayer.clearLayers();
+    var m = L.marker([o.lat, o.lon]).addTo(siteLayer);
+    m.bindPopup('<b>' + esc(o.name || q) + '</b>' + (o.address ? '<br><span class="hint">' + esc(o.address) + '</span>' : '') +
+      '<br><a href="https://www.google.com/maps?q=' + o.lat + ',' + o.lon + '" target="_blank" rel="noopener">Google Haritalar\'da aç</a>', {maxWidth: 280}).openPopup();
+    map.setView([o.lat, o.lon], Math.max(map.getZoom(), 17));
+    siteCacheSet(q, {name: o.name || q, address: o.address || '', lat: o.lat, lon: o.lon});
+  }
+  function renderSiteResults(list, q){
+    var box = $('siteResults'); box.hidden = false;
+    if (!list.length){ box.innerHTML = '<div class="hint">Sonuç yok. Mahalle ekleyip deneyin: örn. "' + esc(q) + ' Güzelyurt".</div>'; return; }
+    box.innerHTML = list.map(function(o, i){
+      return '<div class="site-row" data-i="' + i + '" style="padding:6px;border-top:1px solid #eef0f4;cursor:pointer"><b>' + esc(o.name || '(adsız)') + '</b>' + (o.address ? '<br><span class="hint">' + esc(o.address) + '</span>' : '') + '</div>';
+    }).join('');
+    box._list = list; box._q = q;
+  }
+  $('siteResults').addEventListener('click', function(e){
+    var row = e.target.closest('.site-row'); if (!row || !this._list) return;
+    showSite(this._list[+row.dataset.i], this._q);
+  });
+  async function siteSearch(){
+    var q = $('siteSearch').value.trim(); if (!q) return;
+    var btn = $('btnSiteSearch'), old = btn.textContent; btn.disabled = true; btn.textContent = '…';
+    var box = $('siteResults'); box.hidden = false; box.innerHTML = '<div class="hint">Aranıyor…</div>';
+    var cached = siteCache()[q.toLowerCase()];
+    try {
+      var near = ($('defIlce') && $('defIlce').value.trim()) || 'Yunusemre, Manisa';
+      var url = base() + '/api/geocode?q=' + encodeURIComponent(q) + '&near=' + encodeURIComponent(near);
+      var r = await fetch(url, {headers: {Accept: 'application/json'}});
+      var j = await r.json();
+      if (j && j.error) throw new Error(j.error);
+      var list = (j && j.results) || [];
+      if (cached) list.unshift({name: (cached.name || q) + ' — kayıtlı', address: cached.address, lat: cached.lat, lon: cached.lon});
+      renderSiteResults(list, q);
+      if (list.length) showSite(list[0], q);
+      else if (cached) showSite(cached, q);
+    } catch (err){
+      if (cached){ renderSiteResults([{name: (cached.name || q) + ' — kayıtlı', address: cached.address, lat: cached.lat, lon: cached.lon}], q); showSite(cached, q); }
+      else box.innerHTML = '<div class="hint">Arama başarısız: ' + esc(err.message) + '</div>';
+    }
+    btn.disabled = false; btn.textContent = old;
+  }
+  $('btnSiteSearch').addEventListener('click', siteSearch);
+  $('siteSearch').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); siteSearch(); } });
 
   /* ---------- tam ekran ---------- */
   var fsOn = false;

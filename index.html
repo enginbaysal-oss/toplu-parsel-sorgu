@@ -653,10 +653,16 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
       <div class="navtop"><button id="btnFitMap" type="button">Parsellere git</button><button id="btnFull" type="button">Tam ekran</button><button id="btnLayers" type="button">Katmanlar</button><button class="primary" id="btnLoc" type="button">Konumumu göster</button></div>
       <div class="sitesearch" style="margin-top:6px;background:#fff;border:1px solid #d6d9e0;border-radius:8px;padding:6px;max-width:330px;box-shadow:0 1px 5px rgba(0,0,0,.18)">
         <div style="display:flex;gap:6px;align-items:center">
-          <input type="text" id="siteSearch" placeholder="Site adı ara (örn. Yeşil Vadi Sitesi)" autocomplete="off" spellcheck="false" aria-label="Site adı ara" style="flex:1;min-width:0;padding:6px 8px;font:inherit;border:1px solid #cfd3db;border-radius:6px">
+          <input type="text" id="siteSearch" placeholder="Site adı ara veya kaydet" autocomplete="off" spellcheck="false" aria-label="Site adı ara" style="flex:1;min-width:0;padding:6px 8px;font:inherit;border:1px solid #cfd3db;border-radius:6px">
           <button type="button" id="btnSiteSearch" class="primary">Bul</button>
+          <button type="button" id="btnSiteMark" title="Adı yazın, bu düğmeye basın, sonra haritada yerine dokunun">İşaretle</button>
         </div>
         <div id="siteResults" class="site-results" style="margin-top:6px;max-height:210px;overflow:auto;font-size:13px" hidden></div>
+        <div style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <a href="#" id="siteSavedToggle" class="hint">Kayıtlı siteler</a>
+          <span id="siteMarkHint" class="hint" style="color:#b45309" hidden></span>
+        </div>
+        <div id="siteSavedList" style="margin-top:4px;max-height:170px;overflow:auto;font-size:13px" hidden></div>
       </div>
       <div class="layerpanel" id="layerPanel" hidden>
         <div class="lp-h"><b>Harita katmanları</b><button type="button" id="lpClose" class="ghost">Kapat</button></div>
@@ -2621,7 +2627,7 @@ function poleOf(g){
   }
   function renderSiteResults(list, q){
     var box = $('siteResults'); box.hidden = false;
-    if (!list.length){ box.innerHTML = '<div class="hint">Sonuç yok. Mahalle ekleyip deneyin: örn. "' + esc(q) + ' Güzelyurt".</div>'; return; }
+    if (!list.length){ box.innerHTML = '<div class="hint">Sonuç yok. Site adını yazıp <b>İşaretle</b> ile haritada yerini bir kez kaydedin; bir daha hep bulunur.</div>'; return; }
     box.innerHTML = list.map(function(o, i){
       return '<div class="site-row" data-i="' + i + '" style="padding:6px;border-top:1px solid #eef0f4;cursor:pointer"><b>' + esc(o.name || '(adsız)') + '</b>' + (o.address ? '<br><span class="hint">' + esc(o.address) + '</span>' : '') + '</div>';
     }).join('');
@@ -2655,6 +2661,43 @@ function poleOf(g){
   }
   $('btnSiteSearch').addEventListener('click', siteSearch);
   $('siteSearch').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); siteSearch(); } });
+
+  /* haritada işaretle & kaydet (ücretsiz, hesapsız) */
+  var siteMarkMode = false;
+  function setSiteMark(on){
+    siteMarkMode = on;
+    var b = $('btnSiteMark'), h = $('siteMarkHint');
+    b.textContent = on ? 'İptal' : 'İşaretle'; b.classList.toggle('primary', on);
+    h.hidden = !on; h.textContent = on ? 'Haritada sitenin yerine dokunun.' : '';
+    if (mapEl) mapEl.style.cursor = on ? 'crosshair' : '';
+  }
+  $('btnSiteMark').addEventListener('click', function(){
+    if (siteMarkMode){ setSiteMark(false); return; }
+    if (!$('siteSearch').value.trim()){ $('siteSearch').focus(); showNotice('Önce site adını yazın, sonra İşaretle deyin.'); return; }
+    setSiteMark(true);
+  });
+  map.on('click', function(e){
+    if (!siteMarkMode) return;
+    var q = $('siteSearch').value.trim(); if (!q){ setSiteMark(false); return; }
+    showSite({name: q, address: '', lat: e.latlng.lat, lon: e.latlng.lng}, q);
+    setSiteMark(false); renderSaved();
+    showNotice('"' + q + '" bu konuma kaydedildi. Artık adıyla bulunur.', true);
+  });
+  function savedEntries(){ var c = siteCache(); return Object.keys(c).map(function(k){ return {key: k, o: c[k]}; }).sort(function(a, b){ return String(a.o.name || a.key).localeCompare(String(b.o.name || b.key), 'tr'); }); }
+  function renderSaved(){
+    var box = $('siteSavedList'); if (box.hidden) return;
+    var list = savedEntries();
+    box.innerHTML = list.length ? list.map(function(it){
+      return '<div class="site-srow" data-k="' + esc(it.key) + '" style="display:flex;gap:6px;align-items:center;padding:4px 2px;border-top:1px solid #eef0f4"><span style="flex:1;min-width:0">' + esc(it.o.name || it.key) + '</span><button type="button" class="ssgo ghost">Git</button><button type="button" class="ssdel ghost danger">Sil</button></div>';
+    }).join('') : '<div class="hint">Henüz kayıtlı site yok. Bir ad yazıp "İşaretle" ile ekleyin.</div>';
+  }
+  $('siteSavedToggle').addEventListener('click', function(e){ e.preventDefault(); var box = $('siteSavedList'); box.hidden = !box.hidden; if (!box.hidden) renderSaved(); });
+  $('siteSavedList').addEventListener('click', function(e){
+    var row = e.target.closest('.site-srow'); if (!row) return;
+    var key = row.dataset.k, c = siteCache(), o = c[key];
+    if (e.target.classList.contains('ssgo')){ if (o) showSite(o, o.name || key); }
+    else if (e.target.classList.contains('ssdel')){ delete c[key]; try { localStorage.setItem(SITE_LS, JSON.stringify(c)); } catch (_){} renderSaved(); }
+  });
 
   /* ---------- tam ekran ---------- */
   var fsOn = false;

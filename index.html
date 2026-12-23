@@ -2564,7 +2564,12 @@ function poleOf(g){
       var p = f.properties || {};
       var r = {il: String(prop(p, ['ilAd', 'girdi_il'])), ilce: String(prop(p, ['ilceAd', 'girdi_ilce'])), mah: String(prop(p, ['mahalleAd', 'girdi_mahalle', 'name'])),
         ada: String(prop(p, ['adaNo', 'ada', 'girdi_ada']) || '-'), parsel: String(prop(p, ['parselNo', 'parsel', 'girdi_parsel']) || (i + 1))};
-      var key = rowKey(r); keys.push(key);
+      var key = rowKey(r);
+      /* Aynı ada/parsel anahtarı ama farklı sınır: ada/parsel bilgisi olmayan dosyalarda (ada "-", parsel 1,2,…)
+         iki ayrı kayıt aynı anahtarı alıyordu ve ikincisi "zaten var" sayılıp haritaya eklenmiyordu. */
+      var g = JSON.stringify(f.geometry), sfx = 2, base = r.parsel;
+      while (have[key] && have[key].feature && JSON.stringify(have[key].feature.geometry) !== g) { r.parsel = base + '-' + (sfx++); key = rowKey(r); }
+      keys.push(key);
       if (have[key]) { if (have[key].hidden) setHidden(have[key], false); return; }
       r.status = 'bulundu'; r.note = 'Arşivden eklendi'; r.feature = f; r.props = p; r.layer = null;
       r.color = /^#[0-9a-fA-F]{6}$/.test(p.renk || '') ? p.renk : null; r.hidden = false; r.userNote = String(p.not || '');

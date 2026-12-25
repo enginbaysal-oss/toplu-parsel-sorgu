@@ -622,7 +622,7 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
     </section>
     <section id="secSet" data-step="1 2 3 4" class="adv">
       <details>
-        <summary>Ayarlar · sürüm 12.52</summary>
+        <summary>Ayarlar · sürüm 12.53</summary>
         <div class="row">
           <label class="f grow">Servis adresi<input type="text" id="apiBase" spellcheck="false"></label>
           <label class="f" style="width:96px">Eşzamanlı
@@ -651,13 +651,6 @@ a.btnlink.primary{background:var(--accent);border-color:var(--accent);color:var(
     <div id="map" aria-label="Parsel haritası"></div>
     <div class="navbox">
       <div class="navtop"><button id="btnFitMap" type="button">Parsellere git</button><button id="btnFull" type="button">Tam ekran</button><button id="btnLayers" type="button">Katmanlar</button><button class="primary" id="btnLoc" type="button">Konumumu göster</button></div>
-      <div class="sitesearch" style="margin-top:6px;background:#fff;border:1px solid #d6d9e0;border-radius:8px;padding:6px;max-width:330px;box-shadow:0 1px 5px rgba(0,0,0,.18)">
-        <div style="display:flex;gap:6px;align-items:center">
-          <input type="text" id="siteSearch" placeholder="Site adı ara (örn. Yeşil Vadi Sitesi)" autocomplete="off" spellcheck="false" aria-label="Site adı ara" style="flex:1;min-width:0;padding:6px 8px;font:inherit;border:1px solid #cfd3db;border-radius:6px">
-          <button type="button" id="btnSiteSearch" class="primary">Bul</button>
-        </div>
-        <div id="siteResults" class="site-results" style="margin-top:6px;max-height:210px;overflow:auto;font-size:13px" hidden></div>
-      </div>
       <div class="layerpanel" id="layerPanel" hidden>
         <div class="lp-h"><b>Harita katmanları</b><button type="button" id="lpClose" class="ghost">Kapat</button></div>
         <div id="lpList"></div>
@@ -2610,56 +2603,7 @@ function poleOf(g){
   arcRender();
   $('fileImport').addEventListener('change', function(e){ var f = e.target.files[0]; if (f) readGeoFile(f); e.target.value = ''; });
 
-  /* ---------- site adından konum arama (Google varsa en doğru, yoksa OSM) ---------- */
-  var siteLayer = L.layerGroup().addTo(map);
-  var SITE_LS = 'parsel-site-konum-v1';
-  function siteCache(){ try { return JSON.parse(localStorage.getItem(SITE_LS) || '{}'); } catch (e){ return {}; } }
-  function siteCacheSet(name, o){ var c = siteCache(); c[String(name).toLowerCase()] = o; try { localStorage.setItem(SITE_LS, JSON.stringify(c)); } catch (e){} }
-  function showSite(o, q){
-    if (!o || !isFinite(o.lat) || !isFinite(o.lon)) return;
-    siteLayer.clearLayers();
-    var m = L.marker([o.lat, o.lon]).addTo(siteLayer);
-    m.bindPopup('<b>' + esc(o.name || q) + '</b>' + (o.address ? '<br><span class="hint">' + esc(o.address) + '</span>' : '') +
-      '<br><a href="https://www.google.com/maps?q=' + o.lat + ',' + o.lon + '" target="_blank" rel="noopener">Google Haritalar\'da aç</a>', {maxWidth: 280}).openPopup();
-    map.setView([o.lat, o.lon], Math.max(map.getZoom(), 17));
-    siteCacheSet(q, {name: o.name || q, address: o.address || '', lat: o.lat, lon: o.lon});
-  }
-  function renderSiteResults(list, q){
-    var box = $('siteResults'); box.hidden = false;
-    if (!list.length){ box.innerHTML = '<div class="hint">Sonuç yok. Mahalle ekleyip deneyin: örn. "' + esc(q) + ' Güzelyurt".</div>'; return; }
-    box.innerHTML = list.map(function(o, i){
-      return '<div class="site-row" data-i="' + i + '" style="padding:6px;border-top:1px solid #eef0f4;cursor:pointer"><b>' + esc(o.name || '(adsız)') + '</b>' + (o.address ? '<br><span class="hint">' + esc(o.address) + '</span>' : '') + '</div>';
-    }).join('');
-    box._list = list; box._q = q;
-  }
-  $('siteResults').addEventListener('click', function(e){
-    var row = e.target.closest('.site-row'); if (!row || !this._list) return;
-    showSite(this._list[+row.dataset.i], this._q);
-  });
-  async function siteSearch(){
-    var q = $('siteSearch').value.trim(); if (!q) return;
-    var btn = $('btnSiteSearch'), old = btn.textContent; btn.disabled = true; btn.textContent = '…';
-    var box = $('siteResults'); box.hidden = false; box.innerHTML = '<div class="hint">Aranıyor…</div>';
-    var cached = siteCache()[q.toLowerCase()];
-    try {
-      var near = ($('defIlce') && $('defIlce').value.trim()) || 'Yunusemre, Manisa';
-      var url = base() + '/api/geocode?q=' + encodeURIComponent(q) + '&near=' + encodeURIComponent(near);
-      var r = await fetch(url, {headers: {Accept: 'application/json'}});
-      var j = await r.json();
-      if (j && j.error) throw new Error(j.error);
-      var list = (j && j.results) || [];
-      if (cached) list.unshift({name: (cached.name || q) + ' — kayıtlı', address: cached.address, lat: cached.lat, lon: cached.lon});
-      renderSiteResults(list, q);
-      if (list.length) showSite(list[0], q);
-      else if (cached) showSite(cached, q);
-    } catch (err){
-      if (cached){ renderSiteResults([{name: (cached.name || q) + ' — kayıtlı', address: cached.address, lat: cached.lat, lon: cached.lon}], q); showSite(cached, q); }
-      else box.innerHTML = '<div class="hint">Arama başarısız: ' + esc(err.message) + '</div>';
-    }
-    btn.disabled = false; btn.textContent = old;
-  }
-  $('btnSiteSearch').addEventListener('click', siteSearch);
-  $('siteSearch').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); siteSearch(); } });
+  try { localStorage.removeItem('parsel-site-konum-v1'); } catch (e) {} // kaldırılan site arama özelliğinin eski kayıtları
 
   /* ---------- tam ekran ---------- */
   var fsOn = false;

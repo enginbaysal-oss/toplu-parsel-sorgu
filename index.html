@@ -2764,7 +2764,7 @@ function poleOf(g){
     {id: 'uip', name: 'Uygulama imar planı (e-Plan, kesinleşmiş)', type: 'wms', url: TUCBS + 'trk_eplan_kesinlesmis_uip_wms', layers: 'tucbs_UIP,tucbsPlanSinir_UIP', preset: true},
     {id: 'nip', name: 'Nazım imar planı (e-Plan, kesinleşmiş)', type: 'wms', url: TUCBS + 'trk_eplan_kesinlesmis_nip_wms', layers: 'tucbs_NIP,tucbsPlanSinir_NIP', preset: true},
     {id: 'cdp-im', name: 'Çevre düzeni planı 1/100.000 (İzmir–Manisa)', type: 'wms', url: TUCBS + 'csb_cdp_im_wms',
-     layers: Array.apply(null, Array(40)).map(function(_, i){ return i; }).join(','), preset: true},
+     layers: '2,3', preset: true},
     {id: 'osb', name: 'OSB planları (Organize sanayi bölgeleri)', type: 'wms', url: 'https://ucbp-api.tucbs.gov.tr/geoservice/haritagoruntuleyici/48782/wms/43942a59-453a-4bb8-bcdf-b170e1d3f52c', layers: 'osb_planlari', styles: 'osb_plan_lejant', preset: true},
     {id: 'kiyi', name: 'Kıyı kenar çizgisi', type: 'wms', url: TUCBS + 'trk_mpgm_uy_kiyiKenarCizgisi_wms', layers: 'YKDB_kiyiKenarCizgisi', preset: true},
     {id: 'milli', name: 'Milli parklar', type: 'wms', url: TUCBS + 'trk_dkmpgm_milli_parklar_wms', layers: '0', preset: true},
